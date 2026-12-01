@@ -13,7 +13,9 @@ env:
 
 jobs:
   build-and-release:
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-26.04 (ubuntu-latest since 2026-10) osbuild's mount
+    # of the host container storage fails with "permission denied" (code 32).
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       packages: read
@@ -26,13 +28,14 @@ jobs:
         run: podman login ${{ env.REGISTRY }} -u ${{ github.actor }} -p ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build qcow2 image
-        id: build-qcow2
-        uses: osbuild/bootc-image-builder-action@v0.0.2
+        # No release tags yet, so pin a commit
+        uses: osbuild/image-builder-action@a56f95dd77327e604a4f4d9fc06a9641313fda36
         with:
-          config-file: ./config/qcow2-config.toml
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          types: |
-            qcow2
+          bootc_ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          image_type: qcow2
+
+      - name: List build output
+        run: find output -type f -exec ls -l {} +
 
       - name: Get release tag
         if: github.event_name != 'pull_request'
@@ -45,5 +48,6 @@ jobs:
         with:
           tag_name: ${{ steps.release-tag.outputs.tag }}
           name: ${{ steps.release-tag.outputs.tag }}
-          files: ${{ steps.build-qcow2.outputs.qcow2-output-path }}
+          files: output/**/*.qcow2
+          fail_on_unmatched_files: true
           make_latest: true
